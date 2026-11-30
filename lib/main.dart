@@ -35,207 +35,214 @@ class _HomeState extends State<Home> {
  Widget invoiceTile(Invoice i)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.receipt,color:teal)),title:Text('فاکتور ${fa(i.id)} • ${i.customer}'),subtitle:Text('${i.date} | ${fa(money(i.total))} تومان'),trailing:IconButton(icon:const Icon(Icons.picture_as_pdf,color:teal),onPressed:()=>printInvoice(i))));
  Future<void> customerDialog() async {final n=TextEditingController(),p=TextEditingController();await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('ثبت مشتری'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام مشتری *')),TextField(controller:p,decoration:const InputDecoration(labelText:'شماره تماس'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:(){if(n.text.trim().isEmpty)return;setState(()=>cs.add(Customer(n.text.trim(),p.text.trim())));save();Navigator.pop(d);},child:const Text('ذخیره'))]));}
  Future<void> productDialog() async {final n=TextEditingController(),p=TextEditingController(),u=TextEditingController(text:'عدد');await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('ثبت کالا / خدمت'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام کالا یا خدمت')),TextField(controller:p,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت واحد (تومان)')),TextField(controller:u,decoration:const InputDecoration(labelText:'واحد'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:(){final price=int.tryParse(p.text.replaceAll(',',''));if(n.text.trim().isEmpty||price==null||price<0)return;setState(()=>ps.add(Product(n.text.trim(),price,u.text.trim().isEmpty?'عدد':u.text.trim())));save();Navigator.pop(d);},child:const Text('ذخیره'))]));}
- Future<void> createInvoice() async {if(cs.isEmpty||ps.isEmpty){msg('ابتدا حداقل یک مشتری و یک کالا ثبت کنید');return;}Customer customer=cs.first;final lines=<Line>[];final disc=TextEditingController(text:'0'),note=TextEditingController();await showDialog(context:context,builder:(d)=>StatefulBuilder(builder:(d,refresh)=>AlertDialog(title:const Text('صدور فاکتور'),content:SizedBox(width:400,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<Customer>(value:customer,decoration:const InputDecoration(labelText:'مشتری'),items:cs.map((c)=>DropdownMenuItem(value:c,child:Text(c.name))).toList(),onChanged:(v){if(v!=null)refresh(()=>customer=v);}),...lines.asMap().entries.map((e)=>ListTile(title:Text(e.value.name),subtitle:Text('${e.value.qty} × ${money(e.value.price)}'),trailing:IconButton(onPressed:()=>refresh(()=>lines.removeAt(e.key)),icon:const Icon(Icons.close)))),OutlinedButton.icon(onPressed:()async{Product product=ps.first;final q=TextEditingController(text:'1');final ok=await showDialog<bool>(context:d,builder:(x)=>AlertDialog(title:const Text('افزودن قلم'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<Product>(value:product,items:ps.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:(v){if(v!=null)product=v;}),TextField(controller:q,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد'))]),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('افزودن'))]));final qty=int.tryParse(q.text)??0;if(ok==true&&qty>0)refresh(()=>lines.add(Line(product.name,product.price,qty,product.unit)));},icon:const Icon(Icons.add),label:const Text('افزودن کالا')),TextField(controller:disc,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تخفیف (تومان)')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات'))]))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('لغو')),FilledButton(onPressed:(){if(lines.isEmpty){msg('یک قلم به فاکتور اضافه کنید');return;}final subtotal=lines.fold<int>(0,(s,l)=>s+l.total);final discount=(int.tryParse(disc.text)??0).clamp(0,subtotal);final invoice=Invoice((invs.length+1).toString().padLeft(4,'0'),customer.name,DateFormat('yyyy/MM/dd').format(DateTime.now()),discount,note.text,List.of(lines));setState(()=>invs.add(invoice));save();Navigator.pop(d);msg('فاکتور ثبت شد');},child:const Text('ثبت فاکتور'))]));}
- Future<void> printInvoice(Invoice i) async {try{final doc=pw.Document();final font=await PdfGoogleFonts.notoSansArabicRegular();final bold=await PdfGoogleFonts.notoSansArabicBold();doc.addPage(pw.Page(pageFormat:PdfPageFormat.a4,theme:pw.ThemeData.withFont(base:font,bold:bold),build:(ctx)=>pw.Directionality(textDirection:pw.TextDirection.rtl,child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[pw.Text('فاکتور فروش',style:pw.TextStyle(font:bold,fontSize:22)),pw.SizedBox(height:12),pw.Text('شماره فاکتور: ${i.id}'),pw.Text('تاریخ: ${i.date}'),pw.Text('مشتری: ${i.customer}'),pw.Divider(),pw.Table(border:pw.TableBorder.all(color:PdfColors.grey400),children:[[ 'شرح کالا / خدمت','تعداد','قیمت واحد','مبلغ کل'].map((s)=>pw.Padding(padding:const pw.EdgeInsets.all(7),child:pw.Text(s,style:pw.TextStyle(font:bold)))).toList(),...i.lines.map((l)=>[l.name,l.qty.toString(),money(l.price),money(l.total)].map((s)=>pw.Padding(padding:const pw.EdgeInsets.all(7),child:pw.Text(s))).toList())]),pw.SizedBox(height:16),pw.Text('جمع جزء: ${money(i.subtotal)} تومان'),pw.Text('تخفیف: ${money(i.discount)} تومان'),pw.Text('مبلغ نهایی: ${money(i.total)} تومان',style:pw.TextStyle(font:bold,fontSize:16)),if(i.note.isNotEmpty)pw.Text('توضیحات: ${i.note}'),pw.Spacer(),pw.Center(child:pw.Text('با تشکر از اعتماد شما'))])));await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'factorchi-${i.id}.pdf');}catch(e){msg('خطا در ساخت PDF: $e');}}
-}  Future<void> createInvoice() async {
-    if (cs.isEmpty || ps.isEmpty) {
-      msg('ابتدا حداقل یک مشتری و یک کالا ثبت کنید');
-      return;
-    }
-    Customer customer = cs.first;
-    final lines = <Line>[];
-    final disc = TextEditingController(text: '0');
-    final note = TextEditingController();
 
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, refresh) => AlertDialog(
-          title: const Text('صدور فاکتور'),
-          content: SizedBox(
-            width: 400,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<Customer>(
-                    initialValue: customer,
-                    decoration: const InputDecoration(labelText: 'مشتری'),
-                    items: cs.map((c) => DropdownMenuItem<Customer>(
-                      value: c, child: Text(c.name),
-                    )).toList(),
-                    onChanged: (v) {
-                      if (v != null) refresh(() => customer = v);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  ...lines.asMap().entries.map((entry) => ListTile(
-                    title: Text(entry.value.name),
-                    subtitle: Text('${entry.value.qty} × ${money(entry.value.price)}'),
-                    trailing: IconButton(
-                      onPressed: () => refresh(() => lines.removeAt(entry.key)),
-                      icon: const Icon(Icons.close),
-                    ),
-                  )),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      Product selectedProduct = ps.first;
-                      final quantity = TextEditingController(text: '1');
-                      final accepted = await showDialog<bool>(
-                        context: dialogContext,
-                        builder: (productContext) => StatefulBuilder(
-                          builder: (productContext, updateProduct) => AlertDialog(
-                            title: const Text('افزودن قلم'),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                DropdownButtonFormField<Product>(
-                                  initialValue: selectedProduct,
-                                  items: ps.map((p) => DropdownMenuItem<Product>(
-                                    value: p, child: Text(p.name),
-                                  )).toList(),
-                                  onChanged: (v) {
-                                    if (v != null) updateProduct(() => selectedProduct = v);
-                                  },
-                                ),
-                                TextField(
-                                  controller: quantity,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(labelText: 'تعداد'),
-                                ),
-                              ],
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(productContext, false),
-                                child: const Text('لغو'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.pop(productContext, true),
-                                child: const Text('افزودن'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                      final qty = int.tryParse(quantity.text) ?? 0;
-                      if (accepted == true && qty > 0) {
-                        refresh(() => lines.add(Line(
-                          selectedProduct.name, selectedProduct.price,
-                          qty, selectedProduct.unit,
-                        )));
-                      }
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('افزودن کالا'),
-                  ),
-                  TextField(
-                    controller: disc,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'تخفیف (تومان)'),
-                  ),
-                  TextField(
-                    controller: note,
-                    decoration: const InputDecoration(labelText: 'توضیحات'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('لغو'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (lines.isEmpty) {
-                  msg('یک قلم به فاکتور اضافه کنید');
-                  return;
-                }
-                final subtotal = lines.fold<int>(0, (sum, line) => sum + line.total);
-                final discount = (int.tryParse(disc.text) ?? 0).clamp(0, subtotal);
-                final invoice = Invoice(
-                  (invs.length + 1).toString().padLeft(4, '0'),
-                  customer.name,
-                  DateFormat('yyyy/MM/dd').format(DateTime.now()),
-                  discount,
-                  note.text,
-                  List<Line>.from(lines),
-                );
-                setState(() => invs.add(invoice));
-                save();
-                Navigator.pop(dialogContext);
-                msg('فاکتور ثبت شد');
-              },
-              child: const Text('ثبت فاکتور'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+ Future<void> createInvoice() async {
+   if (cs.isEmpty || ps.isEmpty) {
+     msg('ابتدا حداقل یک مشتری و یک کالا ثبت کنید');
+     return;
+   }
+   Customer customer = cs.first;
+   final lines = <Line>[];
+   final discountController = TextEditingController(text: '0');
+   final noteController = TextEditingController();
 
-  Future<void> printInvoice(Invoice invoice) async {
-    try {
-      final document = pw.Document();
-      final font = await PdfGoogleFonts.notoSansArabicRegular();
-      final boldFont = await PdfGoogleFonts.notoSansArabicBold();
-      final headerCells = <String>['شرح کالا / خدمت', 'تعداد', 'قیمت واحد', 'مبلغ کل'];
-      final rows = <pw.TableRow>[
-        pw.TableRow(
-          children: headerCells.map((value) => pw.Padding(
-            padding: const pw.EdgeInsets.all(7),
-            child: pw.Text(value, style: pw.TextStyle(font: boldFont)),
-          )).toList(),
-        ),
-        ...invoice.lines.map((line) => pw.TableRow(
-          children: <String>[
-            line.name, line.qty.toString(), money(line.price), money(line.total),
-          ].map((value) => pw.Padding(
-            padding: const pw.EdgeInsets.all(7),
-            child: pw.Text(value),
-          )).toList(),
-        )),
-      ];
-      document.addPage(pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        theme: pw.ThemeData.withFont(base: font, bold: boldFont),
-        build: (context) => pw.Directionality(
-          textDirection: pw.TextDirection.rtl,
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              pw.Text('فاکتور فروش', style: pw.TextStyle(font: boldFont, fontSize: 22)),
-              pw.SizedBox(height: 12),
-              pw.Text('شماره فاکتور: ${invoice.id}'),
-              pw.Text('تاریخ: ${invoice.date}'),
-              pw.Text('مشتری: ${invoice.customer}'),
-              pw.Divider(),
-              pw.Table(
-                border: pw.TableBorder.all(color: PdfColors.grey400),
-                children: rows,
-              ),
-              pw.SizedBox(height: 16),
-              pw.Text('جمع جزء: ${money(invoice.subtotal)} تومان'),
-              pw.Text('تخفیف: ${money(invoice.discount)} تومان'),
-              pw.Text(
-                'مبلغ نهایی: ${money(invoice.total)} تومان',
-                style: pw.TextStyle(font: boldFont, fontSize: 16),
-              ),
-              if (invoice.note.isNotEmpty) pw.Text('توضیحات: ${invoice.note}'),
-              pw.Spacer(),
-              pw.Center(child: pw.Text('با تشکر از اعتماد شما')),
-            ],
-          ),
-        ),
-      ));
-      await Printing.layoutPdf(
-        onLayout: (_) => document.save(),
-        name: 'factorchi-${invoice.id}.pdf',
-      );
-    } catch (error) {
-      msg('خطا در ساخت PDF: $error');
-    }
-  }
+   await showDialog<void>(
+     context: context,
+     builder: (dialogContext) => StatefulBuilder(
+       builder: (dialogContext, refresh) => AlertDialog(
+         title: const Text('صدور فاکتور'),
+         content: SizedBox(
+           width: 400,
+           child: SingleChildScrollView(
+             child: Column(
+               mainAxisSize: MainAxisSize.min,
+               children: [
+                 DropdownButtonFormField<Customer>(
+                   initialValue: customer,
+                   decoration: const InputDecoration(labelText: 'مشتری'),
+                   items: cs.map((c) => DropdownMenuItem<Customer>(
+                     value: c, child: Text(c.name),
+                   )).toList(),
+                   onChanged: (value) {
+                     if (value != null) refresh(() => customer = value);
+                   },
+                 ),
+                 ...lines.asMap().entries.map((entry) => ListTile(
+                   title: Text(entry.value.name),
+                   subtitle: Text('${entry.value.qty} × ${money(entry.value.price)}'),
+                   trailing: IconButton(
+                     icon: const Icon(Icons.close),
+                     onPressed: () => refresh(() => lines.removeAt(entry.key)),
+                   ),
+                 )),
+                 OutlinedButton.icon(
+                   icon: const Icon(Icons.add),
+                   label: const Text('افزودن کالا'),
+                   onPressed: () async {
+                     Product selected = ps.first;
+                     final quantityController = TextEditingController(text: '1');
+                     final accepted = await showDialog<bool>(
+                       context: dialogContext,
+                       builder: (productContext) => StatefulBuilder(
+                         builder: (productContext, updateProduct) => AlertDialog(
+                           title: const Text('افزودن قلم'),
+                           content: Column(
+                             mainAxisSize: MainAxisSize.min,
+                             children: [
+                               DropdownButtonFormField<Product>(
+                                 initialValue: selected,
+                                 items: ps.map((p) => DropdownMenuItem<Product>(
+                                   value: p, child: Text(p.name),
+                                 )).toList(),
+                                 onChanged: (value) {
+                                   if (value != null) {
+                                     updateProduct(() => selected = value);
+                                   }
+                                 },
+                               ),
+                               TextField(
+                                 controller: quantityController,
+                                 keyboardType: TextInputType.number,
+                                 decoration: const InputDecoration(labelText: 'تعداد'),
+                               ),
+                             ],
+                           ),
+                           actions: [
+                             TextButton(
+                               onPressed: () => Navigator.pop(productContext, false),
+                               child: const Text('لغو'),
+                             ),
+                             FilledButton(
+                               onPressed: () => Navigator.pop(productContext, true),
+                               child: const Text('افزودن'),
+                             ),
+                           ],
+                         ),
+                       ),
+                     );
+                     final quantity = int.tryParse(quantityController.text) ?? 0;
+                     if (accepted == true && quantity > 0) {
+                       refresh(() => lines.add(Line(
+                         selected.name, selected.price, quantity, selected.unit,
+                       )));
+                     }
+                   },
+                 ),
+                 TextField(
+                   controller: discountController,
+                   keyboardType: TextInputType.number,
+                   decoration: const InputDecoration(labelText: 'تخفیف (تومان)'),
+                 ),
+                 TextField(
+                   controller: noteController,
+                   decoration: const InputDecoration(labelText: 'توضیحات'),
+                 ),
+               ],
+             ),
+           ),
+         ),
+         actions: [
+           TextButton(
+             onPressed: () => Navigator.pop(dialogContext),
+             child: const Text('لغو'),
+           ),
+           FilledButton(
+             onPressed: () {
+               if (lines.isEmpty) {
+                 msg('یک قلم به فاکتور اضافه کنید');
+                 return;
+               }
+               final subtotal = lines.fold<int>(0, (sum, line) => sum + line.total);
+               final discount = (int.tryParse(discountController.text) ?? 0)
+                   .clamp(0, subtotal);
+               final invoice = Invoice(
+                 (invs.length + 1).toString().padLeft(4, '0'),
+                 customer.name,
+                 DateFormat('yyyy/MM/dd').format(DateTime.now()),
+                 discount,
+                 noteController.text,
+                 List<Line>.from(lines),
+               );
+               setState(() => invs.add(invoice));
+               save();
+               Navigator.pop(dialogContext);
+               msg('فاکتور ثبت شد');
+             },
+             child: const Text('ثبت فاکتور'),
+           ),
+         ],
+       ),
+     ),
+   );
+ }
+
+ Future<void> printInvoice(Invoice invoice) async {
+   try {
+     final document = pw.Document();
+     final font = await PdfGoogleFonts.notoSansArabicRegular();
+     final boldFont = await PdfGoogleFonts.notoSansArabicBold();
+     final headerLabels = <String>[
+       'شرح کالا / خدمت', 'تعداد', 'قیمت واحد', 'مبلغ کل',
+     ];
+     final tableRows = <pw.TableRow>[
+       pw.TableRow(
+         children: headerLabels.map((label) => pw.Padding(
+           padding: const pw.EdgeInsets.all(7),
+           child: pw.Text(label, style: pw.TextStyle(font: boldFont)),
+         )).toList(),
+       ),
+       ...invoice.lines.map((line) => pw.TableRow(
+         children: <String>[
+           line.name,
+           line.qty.toString(),
+           money(line.price),
+           money(line.total),
+         ].map((value) => pw.Padding(
+           padding: const pw.EdgeInsets.all(7),
+           child: pw.Text(value),
+         )).toList(),
+       )),
+     ];
+
+     document.addPage(pw.Page(
+       pageFormat: PdfPageFormat.a4,
+       theme: pw.ThemeData.withFont(base: font, bold: boldFont),
+       build: (pdfContext) => pw.Directionality(
+         textDirection: pw.TextDirection.rtl,
+         child: pw.Column(
+           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+           children: [
+             pw.Text('فاکتور فروش',
+               style: pw.TextStyle(font: boldFont, fontSize: 22)),
+             pw.SizedBox(height: 12),
+             pw.Text('شماره فاکتور: ${invoice.id}'),
+             pw.Text('تاریخ: ${invoice.date}'),
+             pw.Text('مشتری: ${invoice.customer}'),
+             pw.Divider(),
+             pw.Table(
+               border: pw.TableBorder.all(color: PdfColors.grey400),
+               children: tableRows,
+             ),
+             pw.SizedBox(height: 16),
+             pw.Text('جمع جزء: ${money(invoice.subtotal)} تومان'),
+             pw.Text('تخفیف: ${money(invoice.discount)} تومان'),
+             pw.Text('مبلغ نهایی: ${money(invoice.total)} تومان',
+               style: pw.TextStyle(font: boldFont, fontSize: 16)),
+             if (invoice.note.isNotEmpty)
+               pw.Text('توضیحات: ${invoice.note}'),
+             pw.Spacer(),
+             pw.Center(child: pw.Text('با تشکر از اعتماد شما')),
+           ],
+         ),
+       ),
+     ));
+
+     await Printing.layoutPdf(
+       onLayout: (_) => document.save(),
+       name: 'factorchi-${invoice.id}.pdf',
+     );
+   } catch (error) {
+     msg('خطا در ساخت PDF: $error');
+   }
+ }
 }
